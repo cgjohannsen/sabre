@@ -1,137 +1,38 @@
-name: Regression Tests
+name: Tests
 on: push
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Python 3.9
+      with:
+        # c2po and R2U2 come from the r2u2 submodule at deps/r2u2
+        submodules: true
+
+    - name: Set up Python 3.10
       uses: actions/setup-python@v5
       with:
-        python-version: "3.9"
+        python-version: "3.10"
 
-    - name: Install Pyright
-      run: |
-        python -m pip install pyright
-
-    # Run this before installing z3 and egglog to check for type errors only in c2po
-    - name: Run Pyright 
-      run: |
-        cd compiler/c2po
-        pyright
-
-    - name: Set up Rust
-      uses: actions-rust-lang/setup-rust-toolchain@v1
-
-    - uses: actions/cache@v3
-      id: cache-z3-4-15-0
+    # The test suite builds R2U2 (with raised bounds) into this directory and reuses the build
+    # while R2U2's sources and the bounds in test/test.py are unchanged.
+    - uses: actions/cache@v4
+      id: cache-r2u2
       with:
-        path: deps/z3-4.15.0-x64-glibc-2.39
-        key: ${{ runner.os }}-z3-4-15-0
+        path: ${{ runner.temp }}/r2u2-build
+        key: ${{ runner.os }}-r2u2-${{ hashFiles('deps/r2u2/monitors/c/**', 'test/test.py') }}
 
-    - name: Install Z3
+    # Compares SABRe against R2U2 on the formulas in benchmarks/patterns, for every word size.
+    - name: Run test suite
       run: |
-        mkdir -p deps/
-        cd deps/
-        wget https://github.com/Z3Prover/z3/releases/download/z3-4.15.0/z3-4.15.0-x64-glibc-2.39.zip
-        unzip z3-4.15.0-x64-glibc-2.39.zip
-        
-      if: steps.cache-z3-4-15-0.outputs.cache-hit != 'true'
+        for w in 8 16 32 64; do
+          python3 test/test.py --word-size "$w" --r2u2-dir "${{ runner.temp }}/r2u2-build" || exit 1
+        done
 
-    - uses: actions/cache@v3
-      id: cache-egglog-0-4-0
+    - name: Upload failing specs and traces
+      if: failure()
+      uses: actions/upload-artifact@v4
       with:
-        path: deps/egglog-0.4.0
-        key: ${{ runner.os }}-egglog-0-4-0
-
-    - name: Install Egglog
-      run: |
-        mkdir -p deps/
-        cd deps/
-        git clone https://github.com/egraphs-good/egglog.git
-        mv egglog egglog-0.4.0
-        cd egglog-0.4.0
-        git checkout v0.4.0
-        cargo build --bin egglog --release
-      if: steps.cache-egglog-0-4-0.outputs.cache-hit != 'true'
-      
-    - name: Add dependencies to PATH
-      run: |
-        echo `pwd`/deps/z3-4.15.0-x64-glibc-2.39/bin/ >> "$GITHUB_PATH"
-        echo `pwd`/deps/egglog-0.4.0/target/release >> "$GITHUB_PATH"
-
-    - name: Build R2U2
-      run: |
-        cd monitors/c
-        make
-
-    - name: Build R2U2_CLI
-      run: |
-        cd monitors/rust/r2u2_cli
-        cargo build --release
-
-    - name: Test c2po
-      run: |
-        cd compiler/test
-        python3 test.py
-
-    - name: Test cav (c implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor c --r2u2 ../monitors/c/build/r2u2 cav
-
-    - name: Test long-trace (c implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor c --r2u2 ../monitors/c/build/r2u2 long_trace
-
-    - name: Test ft-subset (c implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor c --r2u2 ../monitors/c/build/r2u2 ft_subset
-
-    - name: Test ft-pt-test (c implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor c --r2u2 ../monitors/c/build/r2u2 regression
-
-
-    - name: Test cav (rust implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli cav
-
-    - name: Test long-trace (rust implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli long_trace
-
-    - name: Test ft-subset (rust implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli ft_subset
-
-    - name: Test ft-pt-test (rust implementation)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../compiler/c2po.py --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli regression
-
-    - name: Test cav (rust implementation with rust c2po)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../monitors/rust/r2u2_cli/target/release/r2u2_cli --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli cav
-
-    - name: Test long-trace (rust implementation with rust c2po)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../monitors/rust/r2u2_cli/target/release/r2u2_cli --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli long_trace
-
-    - name: Test ft-subset (rust implementation with rust c2po)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../monitors/rust/r2u2_cli/target/release/r2u2_cli --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli ft_subset
-
-    - name: Test ft-pt-test (rust implementation with rust c2po)
-      run: |
-        cd test/
-        python3 r2u2test.py --c2po ../monitors/rust/r2u2_cli/target/release/r2u2_cli --monitor rust --r2u2 ../monitors/rust/r2u2_cli/target/release/r2u2_cli regression
+        name: test-failures
+        path: test/failures
+        if-no-files-found: ignore

@@ -301,3 +301,7 @@ r2u2env/
 
 example/sabre
 example/sabre.c
+
+# test suite failure reproductions
+test/failures/
+test/r2u2-build/

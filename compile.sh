@@ -137,61 +137,84 @@ if [ ! -f "$SPEC_FILE" ]; then
     exit 1
 fi
 
-# Get the directory of this script to find c2po.py
+# Locate c2po (from the r2u2 repository) and the SABRe plugin. Set C2PO to override the default
+# location of the r2u2 submodule.
+# The submodule tracks r2u2's 'develop' branch, the only branch with c2po plugin support.
+# TODO: Switch the submodule to r2u2's 'main' branch once 'develop' is merged.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-C2PO_PATH="$SCRIPT_DIR/compiler/c2po.py"
+C2PO_PATH="${C2PO:-$SCRIPT_DIR/deps/r2u2/compiler/c2po.py}"
+PLUGIN_PATH="$SCRIPT_DIR/c2po_sabre"
 
-# Check if c2po.py exists
+# These c2po rewrites are not valid under the finite-trace semantics SABRe monitors use: they change
+# verdicts near the end of a trace.
+UNSOUND_REWRITES=(global_point_future global_future_point future_point_global future_global_point)
+REWRITE_CMD="optimize_rewrites"
+for rewrite in "${UNSOUND_REWRITES[@]}"; do
+    REWRITE_CMD+=" --disable-rewrite $rewrite"
+done
+
 if [ ! -f "$C2PO_PATH" ]; then
     echo "Error: c2po.py not found at $C2PO_PATH"
+    echo "Run 'git submodule update --init' or set C2PO to the path of r2u2/compiler/c2po.py"
     exit 1
 fi
 
-# Build the command
-COMMAND=(
-    "python3"
-    "$C2PO_PATH"
-    "-c"
-    "--extops"
-    "--sabre"
-)
-
-# Add sabre-nsigs if num_signals is provided
-if [ -n "$NUM_SIGNALS" ]; then
-    COMMAND+=("--sabre-nsigs" "$NUM_SIGNALS")
-fi
-
-# Add sabre-word-size if word_size is provided
-if [ -n "$WORD_SIZE" ]; then
-    COMMAND+=("--sabre-word-size" "$WORD_SIZE")
-fi
-
-# Add optional flags
-if [ "$DECOMPOSE" = true ]; then
-    COMMAND+=("--sabre-decompose")
-fi
-
-if [ "$RAW_BYTES" = true ]; then
-    COMMAND+=("--sabre-raw-bytes")
-fi
-
-# Add the specification file
-COMMAND+=("$SPEC_FILE")
+SPEC_ABS="$(cd "$(dirname "$SPEC_FILE")" && pwd)/$(basename "$SPEC_FILE")"
+case "$SPEC_FILE" in
+    *.c2po) PARSE_CMD="parse_c2po" ;;
+    *.mltl) PARSE_CMD="parse_mltl" ;;
+    *)
+        echo "Error: Specification file must have a .c2po or .mltl extension"
+        exit 1
+        ;;
+esac
 
 # Create a temporary file to store the C output
 if [ "$KEEP_C" = true ]; then
     # Use the output executable name with .c extension
-    TEMP_C_FILE="${OUTPUT_EXECUTABLE}.c"
+    TEMP_C_FILE="$(cd "$(dirname "$OUTPUT_EXECUTABLE")" && pwd)/$(basename "$OUTPUT_EXECUTABLE").c"
 else
     # Use a temporary file
     TEMP_C_FILE=$(mktemp).c
 fi
 C2PO_ERRORS=$(mktemp)
+C2PO_SCRIPT=$(mktemp)
 
-if ! "${COMMAND[@]}" > "$TEMP_C_FILE" 2> "$C2PO_ERRORS"; then
+# Build the c2po command script
+GEN_FLAGS=()
+if [ -n "$NUM_SIGNALS" ]; then
+    GEN_FLAGS+=("--nsigs" "$NUM_SIGNALS")
+fi
+if [ -n "$WORD_SIZE" ]; then
+    GEN_FLAGS+=("--word-size" "$WORD_SIZE")
+fi
+if [ "$DECOMPOSE" = true ]; then
+    GEN_FLAGS+=("--decompose")
+fi
+if [ "$RAW_BYTES" = true ]; then
+    GEN_FLAGS+=("--raw-bytes")
+fi
+
+{
+    echo "load_plugin \"$PLUGIN_PATH\""
+    echo "$PARSE_CMD \"$SPEC_ABS\""
+    echo "type_check"
+    echo "desugar"
+    echo "$REWRITE_CMD"
+    echo "multi_operators_to_binary"
+    echo "optimize_cse"
+    if [ "$PARSE_CMD" = "parse_c2po" ]; then
+        echo "generate_map"
+    fi
+    echo "generate_sabre_code ${GEN_FLAGS[*]} \"$TEMP_C_FILE\""
+} > "$C2PO_SCRIPT"
+
+if ! python3 "$C2PO_PATH" --script "$C2PO_SCRIPT" > "$C2PO_ERRORS" 2>&1; then
     cat "$C2PO_ERRORS"
+    rm -f "$C2PO_ERRORS" "$C2PO_SCRIPT"
     exit 1
 fi
+rm -f "$C2PO_SCRIPT"
 
 # Check if there were any warnings or errors in stderr
 if [ -s "$C2PO_ERRORS" ]; then

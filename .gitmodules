@@ -1,0 +1,6 @@
+# r2u2 is pinned to 'develop' because c2po's plugin API (needed by c2po_sabre) only exists there.
+# TODO: Switch 'branch' to 'main' once r2u2's 'develop' is merged into 'main'.
+[submodule "deps/r2u2"]
+	path = deps/r2u2
+	url = https://github.com/R2U2/r2u2.git
+	branch = develop

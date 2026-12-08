@@ -4,6 +4,9 @@ import pathlib
 import argparse
 import sys
 import statistics
+import tempfile
+
+from gen_trace import DENSITIES
 
 R2U2_RUST_DIR = "../../r2u2/monitors/rust/r2u2_cli/"
 R2U2_RUST = "../../r2u2/monitors/rust/r2u2_cli/target/release/r2u2_cli"
@@ -11,7 +14,12 @@ R2U2_RUST_CONFIG = "../../r2u2/monitors/rust/r2u2_cli/.cargo/config.toml"
 R2U2_C_DIR = "../../r2u2/monitors/c/"
 R2U2_C = "../../r2u2/monitors/c/build/r2u2"
 R2U2_C_BOUNDS = "../../r2u2/monitors/c/src/internals/bounds.h"
-C2PO = "../compiler/c2po.py"
+# c2po comes from the r2u2 submodule (override with the C2PO environment variable); SABRe code
+# generation and Hydra output come from the c2po_sabre plugin in this repository.
+# The submodule tracks r2u2's 'develop' branch, the only branch with c2po plugin support.
+# TODO: Switch the submodule to r2u2's 'main' branch once 'develop' is merged.
+C2PO = os.environ.get("C2PO", "../deps/r2u2/compiler/c2po.py")
+C2PO_SABRE_PLUGIN = "../c2po_sabre"
 HYDRA = "../../hydra/hydra"
 HYDRA_FILE = "hydra.mtl"
 HYDRA_TRACE = "traces/hydra.log"
@@ -38,6 +46,22 @@ PATTERN_OUTPUT_DIR = "results/pattern"
 FUTURE_OUTPUT_DIR = "results/future"
 SABRE_DEFAULT_WORD_SIZE = 64
 COMPARE_OUTPUT_SCRIPT = "analysis/compare_output.py"
+
+def run_c2po_script(lines: list[str]) -> subprocess.CompletedProcess:
+    """Run c2po commands (one per line) with the c2po_sabre plugin loaded. Paths in `lines` must be
+    absolute, since c2po resolves script paths relative to the script file."""
+    with tempfile.NamedTemporaryFile("w", suffix=".cmd") as script:
+        script.write("\n".join(lines) + "\n")
+        script.flush()
+        proc = subprocess.run(
+            ["python3", C2PO, "--plugin", C2PO_SABRE_PLUGIN, "--script", script.name],
+            capture_output=True,
+        )
+    if proc.returncode != 0:
+        print(f"c2po failed:\n{proc.stdout.decode()}{proc.stderr.decode()}")
+        sys.exit(1)
+    return proc
+
 
 def get_time_data(time_output: str) -> tuple[float, int]:
     """Extract time and memory data from the output of a `time` command."""
@@ -67,7 +91,7 @@ def run_command_n(command: list[str], n: int, input: bytes = bytes()) -> tuple[f
 
 def recompile_r2u2_c(spec: str, scq_const: int = 0) -> None:
     print("Compiling r2u2 spec (C)")
-    command = ["python3", C2PO, spec, "-o", SPEC_BIN, "--write-bounds", R2U2_C_BOUNDS, "--scq-constant", str(scq_const)]
+    command = ["python3", C2PO, "--spec", spec, "-o", SPEC_BIN, "--write-bounds", R2U2_C_BOUNDS, "--scq-constant", str(scq_const)]
     subprocess.run(command, capture_output=True)
 
     print("Rebuilding r2u2 (C)")
@@ -95,7 +119,7 @@ def benchmark_r2u2_c(n: int) -> tuple[float, float]:
 
 def recompile_r2u2_rust(spec: str, scq_const: int = 0) -> None:
     print("Compiling r2u2 spec (Rust)")
-    command = ["python3", C2PO, spec, "-o", "spec.bin", "--impl", "rust", "--write-bounds", R2U2_RUST_CONFIG, "--scq-constant", str(scq_const)]
+    command = ["python3", C2PO, "--spec", spec, "-o", "spec.bin", "--write-bounds", R2U2_RUST_CONFIG, "--scq-constant", str(scq_const)]
     subprocess.run(command, capture_output=True)
 
     print("Rebuilding r2u2 (Rust)")
@@ -123,8 +147,15 @@ def benchmark_r2u2_rust(n: int) -> tuple[float, float]:
 
 def recompile_hydra(spec: str) -> None:
     print("Generating hydra spec")
-    command = ["python3", C2PO, "--bnf", "--write-hydra", HYDRA_FILE, "-c", spec]
-    subprocess.run(command, capture_output=True)
+    run_c2po_script([
+        f"parse_mltl {os.path.abspath(spec)}",
+        "type_check",
+        "desugar",
+        "optimize_rewrites",
+        "optimize_cse",
+        "to_bnf",
+        f"write_hydra {os.path.abspath(HYDRA_FILE)}",
+    ])
 
 
 def benchmark_hydra(n: int) -> tuple[float, float]:
@@ -142,37 +173,26 @@ def benchmark_hydra(n: int) -> tuple[float, float]:
 
 def recompile_sabre(spec: str, nsigs: int, word_size: int, decompose: bool, raw_bytes: bool) -> None:
     print("Generating sabre monitor")
-    command = [
-        "python3",
-        C2PO,
-        "--no-rewrite",
-        "-c",
-        "--extops",
-        "--sabre",
-        "--sabre-nsigs",
-        str(nsigs),
-        "--sabre-word-size",
-        str(word_size),
-        spec
-    ]
-    if decompose:
-        command.append("--sabre-decompose")
     if raw_bytes:
-        command.append("--sabre-raw-bytes")
-    proc = subprocess.run(command, capture_output=True)
-
-    if raw_bytes:
-        output = SABRE_BIN_RAW
-        c_file = SABRE_FILE_RAW
+        output, c_file = SABRE_BIN_RAW, SABRE_FILE_RAW
     elif decompose:
-        output = SABRE_BIN_DECOMPOSED
-        c_file = SABRE_FILE_DECOMPOSED
+        output, c_file = SABRE_BIN_DECOMPOSED, SABRE_FILE_DECOMPOSED
     else:
-        output = SABRE_BIN
-        c_file = SABRE_FILE
+        output, c_file = SABRE_BIN, SABRE_FILE
 
-    with open(c_file, "w") as f:
-        f.write(proc.stdout.decode())
+    flags = f"--nsigs {nsigs} --word-size {word_size}"
+    if decompose:
+        flags += " --decompose"
+    if raw_bytes:
+        flags += " --raw-bytes"
+    run_c2po_script([
+        f"parse_mltl {os.path.abspath(spec)}",
+        "type_check",
+        "desugar",
+        "multi_operators_to_binary",
+        "optimize_cse",
+        f"generate_sabre_code {flags} {os.path.abspath(c_file)}",
+    ])
 
     print("Compiling sabre monitor")
     command = [CC, "-O3", "-DOUTPUT", "-o", output, c_file]
@@ -305,9 +325,9 @@ elif args.benchmark == "future":
  
     for ub in [
         1_000,
-        # 1_024,
-        # 5_000,
-        # 10_000
+        1_024,
+        5_000,
+        10_000
     ]:
         spec = f"F[0,{ub}] a0\n"
         with open(SPEC_FILE, "w") as f:
@@ -317,21 +337,7 @@ elif args.benchmark == "future":
         recompile_hydra(SPEC_FILE)
         recompile_sabre(SPEC_FILE, nsigs, SABRE_DEFAULT_WORD_SIZE, decompose=False, raw_bytes=False)
 
-        for density in [
-            10,
-            5,
-            1,
-            0.5,
-            0.1,
-            0.05,
-            0.01,
-            0.005,
-            0.001,
-            0.0005,
-            0.0001,
-            0.00005,
-            0.00001,
-        ]:
+        for density in DENSITIES:
             print(f"Generating random trace of len={trace_len}, density={density}")
             command = ["python3", "gen_trace.py", str(trace_len), str(nsigs), str(density), TRACE_DIR]
             proc = subprocess.run(command, capture_output=True)

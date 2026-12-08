@@ -1,7 +1,0 @@
-[tool.ruff]
-logger-objects = ["c2po.log.logger"]
-exclude = ["parse_c2po.py", "parse_mltl.py"]
-
-# Same as Black.
-line-length = 88
-indent-width = 4

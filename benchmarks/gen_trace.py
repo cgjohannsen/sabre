@@ -3,6 +3,18 @@ import os
 import argparse
 import struct
 
+# Trace densities used by the benchmarks and the test suite: the relative proportion of trues to
+# falses for each signal (10 means a signal is true 10 times as often as false).
+DENSITIES = [10, 5, 1, 0.5, 0.1, 0.05, 0.01, 0.005, 0.001, 0.0005, 0.0001, 0.00005, 0.00001]
+
+
+def random_trace(trace_len: int, num_sigs: int, density: float,
+                 rng: "random.Random | None" = None) -> list[list[bool]]:
+    """A random trace, as one list of values per signal: trace[signal][timestep]."""
+    rng = rng or random.Random()
+    return [rng.choices([True, False], weights=[density, 1], k=trace_len) for _ in range(num_sigs)]
+
+
 def r2u2_trace(trace: list[list[bool]]) -> str: 
     rows = [
         ",".join(["1" if tr[i] else "0" for tr in trace])
@@ -22,8 +34,8 @@ def raw_sabre_trace(trace: list[list[bool]], word_size: int) -> bytes:
     """
     In raw bytes mode, the trace is a stream of bytes, with each signal providing one word at a time. 
     For example, if there are 3 signals and the word size is 8, the trace would be a stream of words like:
-        0xC6 0x3C 0x0F
-        11001100 00111100 (in binary)
+        0xCC 0x3F 0x0F
+        11001100 00111111 00001111 (in binary)
     This would be interpreted as:
         T=0: a0 = 1, a1 = 0, a2 = 0
         T=1: a0 = 1, a1 = 0, a2 = 0
@@ -58,33 +70,38 @@ def raw_sabre_trace(trace: list[list[bool]], word_size: int) -> bytes:
                 raise ValueError(f"Invalid word size: {word_size}")
     return output
 
-parser = argparse.ArgumentParser()
-parser.add_argument("len", type=int, help="length of generated trace")
-parser.add_argument("nsigs", type=int, help="number of signals for eah timestamp")
-parser.add_argument("density", type=float, help="relative proportion of trues to falses for each signal")
-parser.add_argument("word_size", type=int, help="word size for sabre")
-parser.add_argument("output", help="directory to output traces")
-args = parser.parse_args()
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("len", type=int, help="length of generated trace")
+    parser.add_argument("nsigs", type=int, help="number of signals for eah timestamp")
+    parser.add_argument("density", type=float, help="relative proportion of trues to falses for each signal")
+    parser.add_argument("word_size", type=int, help="word size for sabre")
+    parser.add_argument("output", help="directory to output traces")
+    args = parser.parse_args()
 
-trace_len: int = args.len
-num_sigs: int = args.nsigs
-density: float = args.density 
-dir: str = args.output
-trace = [random.choices([True, False], weights=[density,1], k=trace_len) for _ in range(num_sigs)]
-word_size: int = args.word_size
+    trace_len: int = args.len
+    num_sigs: int = args.nsigs
+    density: float = args.density 
+    dir: str = args.output
+    trace = random_trace(trace_len, num_sigs, density)
+    word_size: int = args.word_size
 
-r2u2_tr = r2u2_trace(trace)
-hydra_tr = hydra_trace(trace)
-raw_sabre_tr = raw_sabre_trace(trace, word_size)
+    r2u2_tr = r2u2_trace(trace)
+    hydra_tr = hydra_trace(trace)
+    raw_sabre_tr = raw_sabre_trace(trace, word_size)
 
-try:
-    os.mkdir(dir)
-except FileExistsError:
-    pass
+    try:
+        os.mkdir(dir)
+    except FileExistsError:
+        pass
 
-with open(f"{dir}/r2u2.csv", "w") as f:
-    f.write(r2u2_tr)
-with open(f"{dir}/hydra.log", "w") as f:
-    f.write(hydra_tr)
-with open(f"{dir}/raw_sabre.txt", "wb") as f:
-    f.write(raw_sabre_tr)
+    with open(f"{dir}/r2u2.csv", "w") as f:
+        f.write(r2u2_tr)
+    with open(f"{dir}/hydra.log", "w") as f:
+        f.write(hydra_tr)
+    with open(f"{dir}/raw_sabre.txt", "wb") as f:
+        f.write(raw_sabre_tr)
+
+
+if __name__ == "__main__":
+    main()

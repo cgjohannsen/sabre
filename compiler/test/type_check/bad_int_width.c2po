@@ -1,5 +1,0 @@
-INPUT
-    i0: int;
-
-FTSPEC
-    i0 < 256;
