@@ -143,7 +143,7 @@ fi
 # TODO: Switch the submodule to r2u2's 'main' branch once 'develop' is merged.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 C2PO_PATH="${C2PO:-$SCRIPT_DIR/deps/r2u2/compiler/c2po.py}"
-PLUGIN_PATH="$SCRIPT_DIR/c2po_sabre"
+PLUGIN_PATH="$SCRIPT_DIR/sabre"
 
 # These c2po rewrites are not valid under the finite-trace semantics SABRe monitors use: they change
 # verdicts near the end of a trace.
