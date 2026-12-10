@@ -121,7 +121,7 @@ def write_hydra(program: cpt.Program, context: cpt.Context, options: dict[str, A
 
 write_hydra_command = command.Command(
     name="write_hydra",
-    description="Write the first formula in Hydra MTL syntax; run to_bnf first (c2po_sabre plugin)",
+    description="Write the first formula in Hydra MTL syntax; run to_bnf first (sabre plugin)",
     options=[
         {
             "name": "output",

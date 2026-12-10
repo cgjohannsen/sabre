@@ -2,7 +2,7 @@
 
 The Stream Analyzer via Bitwise Reasoning (SABRe) is a runtime monitor for Mission-time Linear
 Temporal Logic. It uses the Configuration Compiler for Property Organization (C2PO) from
-[R2U2](https://github.com/R2U2/r2u2), extended with the `c2po_sabre` plugin in this repository, to
+[R2U2](https://github.com/R2U2/r2u2), extended with the `sabre` plugin in this repository, to
 generate C code from an MLTL formula. The generated C code then takes as input a stream of
 data and outputs whether the MLTL formula is satisfied at each point of the input stream.
 
@@ -35,11 +35,11 @@ checkout, set `C2PO` to the path of its `compiler/c2po.py`:
 
 ### Using the plugin directly
 
-`compile.sh` runs C2PO with the `c2po_sabre` plugin, which adds the `generate_sabre_code` command
+`compile.sh` runs C2PO with the `sabre` plugin, which adds the `generate_sabre_code` command
 (and a `write_hydra` command used by the benchmarks). The plugin can also be loaded into any C2PO
 script or REPL session:
 
-    $ python3 deps/r2u2/compiler/c2po.py --plugin c2po_sabre --interactive
+    $ python3 deps/r2u2/compiler/c2po.py --plugin sabre --interactive
     c2po> parse_mltl example/spec.mltl
     c2po> type_check
     c2po> desugar

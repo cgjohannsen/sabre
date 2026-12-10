@@ -3,11 +3,11 @@
 Loading this plugin registers the `generate_sabre_code` command and the `%sabrebytes` statistic
 with c2po. Load it with either:
 
-    python3 c2po.py --plugin path/to/c2po_sabre --script spec.cmd
+    python3 c2po.py --plugin path/to/sabre --script spec.cmd
 
 or, from within a c2po script or the REPL:
 
-    load_plugin path/to/c2po_sabre
+    load_plugin path/to/sabre
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from typing import Any, cast
 
 from c2po import command, cpt, log, stats
 
-from c2po_sabre.codegen import gen_code
-from c2po_sabre.decompose import decompose_intervals
+from sabre.codegen import gen_code
+from sabre.decompose import decompose_intervals
 
 stats.register_stat("sabrebytes", "sabre_total_bytes", 0)
 
@@ -83,7 +83,7 @@ def generate_sabre_code(
 
 generate_sabre_code_command = command.Command(
     name="generate_sabre_code",
-    description="Generate SABRe C monitor code for a formula (c2po_sabre plugin)",
+    description="Generate SABRe C monitor code for a formula (sabre plugin)",
     options=[
         {
             "name": "output",
@@ -150,7 +150,7 @@ if not command.CommandRegistry.register(generate_sabre_code_command):
     raise ImportError("a command named 'generate_sabre_code' is already registered")
 
 # Benchmark-only helper for comparing against Hydra.
-from c2po_sabre import hydra as _hydra  # noqa: E402
+from sabre import hydra as _hydra  # noqa: E402
 
 if not command.CommandRegistry.register(_hydra.write_hydra_command):
     raise ImportError("a command named 'write_hydra' is already registered")

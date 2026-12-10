@@ -15,11 +15,11 @@ R2U2_C_DIR = "../../r2u2/monitors/c/"
 R2U2_C = "../../r2u2/monitors/c/build/r2u2"
 R2U2_C_BOUNDS = "../../r2u2/monitors/c/src/internals/bounds.h"
 # c2po comes from the r2u2 submodule (override with the C2PO environment variable); SABRe code
-# generation and Hydra output come from the c2po_sabre plugin in this repository.
+# generation and Hydra output come from the sabre plugin in this repository.
 # The submodule tracks r2u2's 'develop' branch, the only branch with c2po plugin support.
 # TODO: Switch the submodule to r2u2's 'main' branch once 'develop' is merged.
 C2PO = os.environ.get("C2PO", "../deps/r2u2/compiler/c2po.py")
-C2PO_SABRE_PLUGIN = "../c2po_sabre"
+C2PO_SABRE_PLUGIN = "../sabre"
 HYDRA = "../../hydra/hydra"
 HYDRA_FILE = "hydra.mtl"
 HYDRA_TRACE = "traces/hydra.log"
@@ -48,7 +48,7 @@ SABRE_DEFAULT_WORD_SIZE = 64
 COMPARE_OUTPUT_SCRIPT = "analysis/compare_output.py"
 
 def run_c2po_script(lines: list[str]) -> subprocess.CompletedProcess:
-    """Run c2po commands (one per line) with the c2po_sabre plugin loaded. Paths in `lines` must be
+    """Run c2po commands (one per line) with the sabre plugin loaded. Paths in `lines` must be
     absolute, since c2po resolves script paths relative to the script file."""
     with tempfile.NamedTemporaryFile("w", suffix=".cmd") as script:
         script.write("\n".join(lines) + "\n")
