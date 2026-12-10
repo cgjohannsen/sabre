@@ -17,6 +17,7 @@
  * at every timestep >= `end`, so that a formula is evaluated over the remainder of the trace only.
  * While `end` is unknown it is NO_END and nothing is masked.
  */
+#include <errno.h>
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -49,13 +50,61 @@ typedef uint64_t word_t;
 
 #define NO_END UINT64_MAX
 
-/* A formula need not use every temporal operator. Gets rid of clang warning */
-#define SABRE_OPERATOR static inline __attribute__((unused))
+/*
+ * A formula need not use every temporal operator: `unused` silences clang's warning for the ones it
+ * doesn't. 
+ *
+ * `always_inline` lets each call specialize on its constant arguments (nbuf, lb, ub, ...) and fully
+ * unroll; clang otherwise keeps an operator called more than once out of line.
+ */
+#define SABRE_OPERATOR static inline __attribute__((unused, always_inline))
 
-/* Print a word of verdicts as zero-padded hex, one word per line. */
+/*
+ * Verdicts are written to stdout through a buffer, formatted by hand rather than with printf. The
+ * buffer is flushed when it is full, at exit, after every word if stdout is a terminal, and (in raw
+ * bytes mode) before waiting for more input, so that a live stream's verdicts are not held back.
+ */
+#define SABRE_OUTPUT_BUFFER_SIZE (1 << 16)
+#define HEX_DIGITS (WORD_BITS / 4)
+static char output_buffer[SABRE_OUTPUT_BUFFER_SIZE];
+static size_t output_len = 0;
+static int output_is_tty = -1; /* unknown until the first word is printed */
+
+static void flush_output(void)
+{
+    size_t off = 0;
+    while (off < output_len) {
+        ssize_t w = write(STDOUT_FILENO, output_buffer + off, output_len - off);
+        if (w < 0 && errno == EINTR) {
+            continue;
+        }
+        if (w <= 0) {
+            break; /* e.g. the reader went away: drop the output, as printf would */
+        }
+        off += (size_t) w;
+    }
+    output_len = 0;
+}
+
+/* Print a word of verdicts as zero-padded lowercase hex, one word per line. */
 static inline void print_word(word_t w)
 {
-    printf("%0*" PRIx64 "\n", WORD_BITS / 4, (uint64_t) w);
+    if (output_len + HEX_DIGITS + 1 > SABRE_OUTPUT_BUFFER_SIZE) {
+        flush_output();
+    }
+    char *p = output_buffer + output_len;
+    for (int i = HEX_DIGITS - 1; i >= 0; --i) {
+        p[i] = "0123456789abcdef"[w & 0xf];
+        w = (word_t) (w >> 4);
+    }
+    p[HEX_DIGITS] = '\n';
+    output_len += HEX_DIGITS + 1;
+    if (output_is_tty < 0) {
+        output_is_tty = isatty(STDOUT_FILENO);
+    }
+    if (output_is_tty) {
+        flush_output();
+    }
 }
 
 /* Mask of the bits of a word, starting at timestep `start`, that are before the trace end. */
@@ -258,18 +307,45 @@ SABRE_OPERATOR word_t release(word_t *a1, word_t *a2, word_t *buf1, word_t *buf2
 }
 
 #ifdef SABRE_RAW_BYTES
-/* Read exactly `n` bytes, retrying short reads. Returns 0 on success, -1 on EOF or error. */
-static int read_full(void *dst, size_t n)
+/*
+ * Raw input is read from stdin through a buffer, so that reading a word is usually a memcpy rather
+ * than a system call. read() returns whatever input is available, so a live stream is not held
+ * back until the buffer fills.
+ */
+#define SABRE_INPUT_BUFFER_SIZE (1 << 16)
+static unsigned char input_buffer[SABRE_INPUT_BUFFER_SIZE];
+static size_t input_pos = 0, input_len = 0;
+
+/* read_full's slow path: copy what is buffered, refilling the buffer as needed. */
+static int read_full_refill(unsigned char *dst, size_t n)
 {
-    char *p = (char *) dst;
     while (n > 0) {
-        ssize_t r = read(STDIN_FILENO, p, n);
-        if (r <= 0) {
-            return -1;
+        if (input_pos == input_len) {
+            flush_output(); /* read() may block: print the verdicts computed so far first */
+            ssize_t r = read(STDIN_FILENO, input_buffer, sizeof(input_buffer));
+            if (r <= 0) {
+                return -1;
+            }
+            input_pos = 0;
+            input_len = (size_t) r;
         }
-        p += r;
-        n -= (size_t) r;
+        size_t k = input_len - input_pos < n ? input_len - input_pos : n;
+        memcpy(dst, input_buffer + input_pos, k);
+        input_pos += k;
+        dst += k;
+        n -= k;
     }
     return 0;
+}
+
+/* Read exactly `n` bytes from stdin. Returns 0 on success, -1 on EOF or error. */
+static inline int read_full(void *dst, size_t n)
+{
+    if (input_len - input_pos >= n) {
+        memcpy(dst, input_buffer + input_pos, n);
+        input_pos += n;
+        return 0;
+    }
+    return read_full_refill((unsigned char *) dst, n);
 }
 #endif

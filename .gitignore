@@ -288,8 +288,6 @@ pickle/
 venv/
 .venv/
 
-__*
-
 # dependencies
 deps/
 

@@ -23,7 +23,7 @@ Options:
                    (default: inferred from the file extension (.csv, .ts, .raw/.bin) or contents)
   --raw-output     Print the monitor's output words (one hex word per line) instead of one
                    '<timestep>:<verdict>' line per timestep
-  --word-size <b>  Word size (8, 16, 32, or 64) (default: 8). For raw traces, this must match the
+  --word-size <b>  Word size (8, 16, 32, or 64) (default: 64). For raw traces, this must match the
                    word size the trace was written with.
   --nsigs <n>      Number of signals in the trace (default: the number of columns for csv and ts
                    traces, or the number of signals in the spec for raw traces)
@@ -51,7 +51,7 @@ SPEC_FILE=""
 TRACE_FILE=""
 FORMAT=""
 RAW_OUTPUT=false
-WORD_SIZE=8
+WORD_SIZE=64
 NSIGS=""
 LENGTH=""
 DECOMPOSE=false

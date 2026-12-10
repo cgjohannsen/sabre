@@ -57,25 +57,19 @@ Then execute the monitor over the example trace:
     
     $ ./monitor < example/trace.csv
 
-The output is one hexadecimal word per line (8 bits by default), where each bit denotes whether the
-formula was true at one timestep of the trace, the earliest timestep in the most significant bit:
+The output is one hexadecimal word per line (64 bits by default), where each bit denotes whether the
+formula was true at one timestep of the trace, the earliest timestep in the most significant bit.
+The example trace is 64 timesteps long, so there is a single line:
 
-    ff
-    c0
-    00
-    00
-    00
-    00
-    00
-    00
+    ffc0000000000000
 
-In binary, the first two lines are:
+In binary, the first two bytes are:
 
     1111 1111 [ff]
     1100 0000 [c0]
 
-Which means that the formula was true from times 0 through 7 (first line) and again from 8 through 9
-and false from 10 to 15 (second line). The remaining lines show the formula is false from 16 to 63.
+Which means that the formula was true from times 0 through 9 and false from 10 to 15. The remaining
+zero bytes show the formula is false from 16 to 63.
 
 ### End of trace
 
@@ -127,6 +121,16 @@ does not output verdicts it cannot decide before the trace ends, so the last tim
 The `compile.sh` script has a number of options, including setting the underlying word size and
 manually overriding the number of signals in the input trace. Run with `-h`/`--help` for the full
 set of options.
+
+### Choosing a word size
+
+`--word-size` sets how many timesteps the monitor handles at once (8, 16, 32 or 64; default 64):
+
+- **64** gives the highest throughput for any formula with a temporal operator, so it is the best
+  choice on 64-bit machines when throughput matters most.
+- **8 and 16** have lower latency, because the monitor outputs a verdict once per word and so waits
+  for fewer timesteps, and they use less memory. They suit online streams, resource-constrained targets, and formulas with short intervals.
+- **32** is a middle ground, and suits 32-bit architectures.
 
 ## Specification Format
 

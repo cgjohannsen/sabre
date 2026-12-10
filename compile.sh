@@ -16,7 +16,7 @@ usage() {
     echo "Optional flags:"
     echo "  -h, --help       Show this help message and exit"
     echo "  --nsigs <n>      Manually-specified number of signals (optional) (default: inferred from spec)"
-    echo "  --word-size <b>  Word size (8, 16, 32, or 64) (optional) (default: 8)"
+    echo "  --word-size <b>  Word size (8, 16, 32, or 64) (optional) (default: 64)"
     echo "  --decompose      Decompose temporal operators into power-of-two-sized intervals"
     echo "  --raw-bytes      Enable sabre raw bytes input mode"
     echo "  --cc <compiler>  C compiler to use (default: gcc)"
