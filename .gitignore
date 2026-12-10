@@ -288,9 +288,6 @@ pickle/
 venv/
 .venv/
 
-# dependencies
-deps/
-
 # Generated documentation files
 docs/_*
 
