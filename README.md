@@ -33,20 +33,6 @@ checkout, set `C2PO` to the path of its `compiler/c2po.py`:
 
     $ C2PO=/path/to/r2u2/compiler/c2po.py ./compile.sh example/spec.mltl monitor
 
-### Using the plugin directly
-
-`compile.sh` runs C2PO with the `sabre` plugin, which adds the `generate_sabre_code` command
-(and a `write_hydra` command used by the benchmarks). The plugin can also be loaded into any C2PO
-script or REPL session:
-
-    $ python3 deps/r2u2/compiler/c2po.py --plugin sabre --interactive
-    c2po> parse_mltl example/spec.mltl
-    c2po> type_check
-    c2po> desugar
-    c2po> generate_sabre_code --word-size 64 monitor.c
-
-Run `generate_sabre_code -h` for its options.
-
 ## Example
 
 First, generate the SABRe monitor using the provided `compile.sh` script:
@@ -71,22 +57,6 @@ In binary, the first two bytes are:
 Which means that the formula was true from times 0 through 9 and false from 10 to 15. The remaining
 zero bytes show the formula is false from 16 to 63.
 
-### End of trace
-
-The monitor outputs a verdict for every timestep of the trace, using the finite-trace semantics of
-MLTL: a temporal operator only considers the timesteps up to the end of the trace. For example,
-near the end of a trace `F[0,10] a0` holds only if `a0` holds at one of the remaining timesteps,
-while `G[0,10] a0` holds if `a0` holds at all of them.
-
-The monitor reads whole words, so the last line of output always covers a whole word; any bits
-past the end of the trace are not meaningful. A raw bytes trace can only end on a word boundary, so
-if it was padded to a whole number of words, pass the true trace length (in timesteps) as the
-monitor's argument:
-
-    $ ./monitor 61 < trace.raw
-
-### Compiling and running in one step
-
 `monitor.sh` compiles a monitor from a specification, runs it over a trace, and prints the
 formula's verdict at each timestep as `<timestep>:<verdict>`:
 
@@ -95,11 +65,15 @@ formula's verdict at each timestep as `<timestep>:<verdict>`:
     1:1
     ...
 
-The trace may be in CSV, event-timestamped, or raw bytes format (see [Trace Formats](#trace-formats)
-and [tools/README.md](tools/README.md)); the format is inferred from the file extension (`.csv`,
-`.ts`, `.raw`/`.bin`) or contents, or set with `--format`. Use `--raw-output` to print the
-monitor's hex output words instead. For a raw bytes trace that was padded to a whole number of
-words, give its true length with `--length`. Run with `-h`/`--help` for the full set of options.
+### End of trace
+
+The monitor outputs a verdict for every timestep of the trace, using the finite-trace semantics of
+MLTL. The monitor reads whole words, so the last line of output always covers a whole word; any bits
+past the end of the trace are not meaningful. A raw bytes trace can only end on a word boundary, so
+if it was padded to a whole number of words, pass the trace length (in timesteps) as the monitor's
+argument:
+
+    $ ./monitor 61 < trace.raw
 
 ## Testing
 
@@ -115,22 +89,6 @@ R2U2 is built into `test/r2u2-build` on the first run and reused while its sourc
 does not output verdicts it cannot decide before the trace ends, so the last timesteps of each trace
 (up to the formula's horizon) are not compared. Failing specs and traces are saved in
 `test/failures`, with commands to reproduce each one. Run with `--help` for all options.
-
-## Options
-
-The `compile.sh` script has a number of options, including setting the underlying word size and
-manually overriding the number of signals in the input trace. Run with `-h`/`--help` for the full
-set of options.
-
-### Choosing a word size
-
-`--word-size` sets how many timesteps the monitor handles at once (8, 16, 32 or 64; default 64):
-
-- **64** gives the highest throughput for any formula with a temporal operator, so it is the best
-  choice on 64-bit machines when throughput matters most.
-- **8 and 16** have lower latency, because the monitor outputs a verdict once per word and so waits
-  for fewer timesteps, and they use less memory. They suit online streams, resource-constrained targets, and formulas with short intervals.
-- **32** is a middle ground, and suits 32-bit architectures.
 
 ## Specification Format
 
@@ -179,3 +137,31 @@ More completely, the value of each proposition across time for this trace is:
 So the trace is a stream of bytes, with each signal providing one word at a time. Compile the
 monitor with `--raw-bytes` to read this format. The `csv2raw` and `ts2raw` utilities in `tools/`
 convert CSV and event-timestamped traces to raw bytes (see [tools/README.md](tools/README.md)).
+
+## Options
+
+The `compile.sh` script has a number of options, including setting the underlying word size and
+manually overriding the number of signals in the input trace. Run with `-h`/`--help` for the full
+set of options.
+
+`--word-size` sets how many timesteps the monitor handles at once (8, 16, 32 or 64; default 64):
+
+- **64** gives the highest throughput for any formula with a temporal operator, so it is the best
+  choice on 64-bit machines when throughput matters most.
+- **8 and 16** have lower latency, because the monitor outputs a verdict once per word and so waits
+  for fewer timesteps, and they use less memory. They suit online streams, resource-constrained targets, and formulas with short intervals.
+- **32** is a middle ground, and suits 32-bit architectures.
+
+## Using the plugin directly
+
+`compile.sh` runs C2PO with the `sabre` plugin, which adds the `generate_sabre_code` command
+(and a `write_hydra` command used by the benchmarks). The plugin can also be loaded into any C2PO
+script or REPL session:
+
+    $ python3 deps/r2u2/compiler/c2po.py --plugin sabre --interactive
+    c2po> parse_mltl example/spec.mltl
+    c2po> type_check
+    c2po> desugar
+    c2po> generate_sabre_code --word-size 64 monitor.c
+
+Run `generate_sabre_code -h` for its options.
